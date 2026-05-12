@@ -1,0 +1,75 @@
+services:
+  app:
+    build:
+      context: .
+      target: app
+    container_name: salon-app
+    restart: unless-stopped
+    volumes:
+      - .:/var/www
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-salon_db}
+      DB_USERNAME: ${DB_USERNAME:-salon_user}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      REDIS_HOST: redis
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - salon-network
+
+  web:
+    build:
+      context: .
+      target: web
+    container_name: salon-web
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./public:/var/www/public
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - app
+    networks:
+      - salon-network
+
+  db:
+    image: mysql:8.0
+    container_name: salon-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-salon_db}
+      MYSQL_USER: ${DB_USERNAME:-salon_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - salon-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - salon-network
+
+  redis:
+    image: redis:alpine
+    container_name: salon-redis
+    restart: unless-stopped
+    networks:
+      - salon-network
+
+networks:
+  salon-network:
+    driver: bridge
+
+volumes:
+  salon-db-data:
